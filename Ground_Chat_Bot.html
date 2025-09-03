@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document-Grounded Chatbot</title>
+  <style>
+    /* General Styles */
+    body {
+      font-family: 'Arial', sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #f4f4f9;
+      color: #333;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 50px auto;
+      padding: 20px;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    h1 {
+      text-align: center;
+      color: #4CAF50;
+      margin-bottom: 20px;
+    }
+
+    /* File Upload Section */
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    form label {
+      font-weight: bold;
+    }
+
+    form input[type="file"] {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+
+    form button {
+      padding: 10px;
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    form button:hover {
+      background-color: #45a049;
+    }
+
+    #uploadStatus {
+      font-size: 14px;
+      color: #555;
+    }
+
+    /* Chat Section */
+    .chat-box {
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      padding: 15px;
+      height: 400px;
+      overflow-y: auto;
+      background: #f9f9f9;
+      margin-bottom: 20px;
+    }
+
+    .chat-message {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 10px;
+      max-width: 70%;
+    }
+
+    .chat-message.user {
+      background-color: #e0f7fa;
+      align-self: flex-end;
+      text-align: right;
+      margin-left: auto;
+    }
+
+    .chat-message.bot {
+      background-color: #e8f5e9;
+      align-self: flex-start;
+      text-align: left;
+      margin-right: auto;
+    }
+
+    /* Input Section */
+    .input-area {
+      display: flex;
+      gap: 10px;
+    }
+
+    .input-area input[type="text"] {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      font-size: 16px;
+    }
+
+    .input-area button {
+      padding: 10px;
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .input-area button:hover {
+      background-color: #45a049;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Document-Grounded Chatbot</h1>
+    <form id="uploadForm">
+      <label for="file">Upload a .txt or .md file:</label>
+      <input type="file" id="file" name="file" accept=".txt,.md" required>
+      <button type="submit">Upload</button>
+    </form>
+    <div id="uploadStatus"></div>
+    <div class="chat-box" id="chatBox"></div>
+    <div class="input-area">
+      <input type="text" id="chatInput" placeholder="Ask a question..." disabled>
+      <button id="askButton" disabled>Ask</button>
+    </div>
+  </div>
+
+  <script>
+    const uploadForm = document.getElementById('uploadForm');
+    const uploadStatus = document.getElementById('uploadStatus');
+    const chatBox = document.getElementById('chatBox');
+    const chatInput = document.getElementById('chatInput');
+    const askButton = document.getElementById('askButton');
+
+    let docId = null;
+
+    // Handle file upload
+    uploadForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+      
+      const fileInput = document.getElementById('file');
+      const file = fileInput.files[0];
+
+      if (!file) {
+        uploadStatus.textContent = 'Please select a file.';
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      uploadStatus.textContent = 'Uploading...';
+      console.log(formData);
+      try {
+        const response = await fetch('/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          uploadStatus.textContent = `Error: ${error.detail}`;
+          return;
+        }
+
+        const data = await response.json();
+        docId = data.docId;
+        uploadStatus.textContent = `File uploaded successfully! Document ID: ${docId}`;
+        chatInput.disabled = false;
+        askButton.disabled = false;
+      } catch (error) {
+        uploadStatus.textContent = 'Error uploading file. Please try again.';
+      }
+    });
+
+    // Handle chat
+    askButton.addEventListener('click', async () => {
+      const message = chatInput.value.trim();
+      if (!message) return;
+
+      // Display user message
+      const userMessage = document.createElement('div');
+      userMessage.className = 'chat-message user';
+      userMessage.textContent = message;
+      chatBox.appendChild(userMessage);
+      chatInput.value = '';
+
+      // Send message to backend
+      try {
+        const response = await fetch('/chat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ docId, message }),
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.detail);
+        }
+
+        const data = await response.json();
+        const botMessage = document.createElement('div');
+        botMessage.className = 'chat-message bot';
+        botMessage.innerHTML = `<strong>Answer:</strong> ${data.answer}<br><strong>Citations:</strong> ${data.citations.map(c => c.preview).join(', ')}`;
+        chatBox.appendChild(botMessage);
+      } catch (error) {
+        const botMessage = document.createElement('div');
+        botMessage.className = 'chat-message bot';
+        botMessage.textContent = `Error: ${error.message}`;
+        chatBox.appendChild(botMessage);
+      }
+
+      // Scroll chat box to the bottom
+      chatBox.scrollTop = chatBox.scrollHeight;
+    });
+  </script>
+</body>
+</html>
